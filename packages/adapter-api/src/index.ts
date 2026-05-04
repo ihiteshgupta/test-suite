@@ -6,3 +6,4 @@
  */
 export type { DiscoveryInventoryItem } from "@mtest/core";
 export { discoverFromOpenApi } from "./openapi.js";
+export { discoverFromRepo } from "./repo-routes.js";
