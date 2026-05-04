@@ -21,7 +21,7 @@
 import { findRepoRoot, loadProjectConfig } from "@mtest/core";
 import { chromium } from "playwright";
 import { createServer } from "node:http";
-import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 
 const cyan = (s) => `\x1b[36m${s}\x1b[0m`;
@@ -169,12 +169,108 @@ await check("discover against tiny-site fixture writes inventory.json", async ()
   }
 });
 
+// ─── Phase 2 ───────────────────────────────────────────────────────────────
+
+await check("generate (dry-run) writes specs + manifest, second run is a no-op", async () => {
+  const fixtureDir = resolve(repoRoot, "scripts/fixtures/tiny-site");
+  const projectName = "_verify";
+  const projDir = resolve(repoRoot, "projects", projectName);
+
+  rmSync(projDir, { recursive: true, force: true });
+  mkdirSync(projDir, { recursive: true });
+
+  const server = createServer((req, res) => {
+    let path = req.url === "/" ? "/index.html" : req.url;
+    if (!path.endsWith(".html")) path += ".html";
+    const file = join(fixtureDir, path);
+    if (!existsSync(file)) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader("content-type", "text/html");
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  writeFileSync(
+    join(projDir, "config.yaml"),
+    `name: ${projectName}\ntestDir: tests\nauth:\n  type: none\nweb:\n  baseUrl: http://127.0.0.1:${port}\n  startPaths: ['/']\n  excludePaths: []\n`
+  );
+
+  // Force dry-run for the duration of this check so we never hit the API.
+  const priorDryRun = process.env.MTEST_GENERATE_DRY_RUN;
+  process.env.MTEST_GENERATE_DRY_RUN = "1";
+
+  try {
+    const { discoverCommand } = await import("../packages/cli/dist/commands/discover.js");
+    const { generateCommand } = await import("../packages/cli/dist/commands/generate.js");
+
+    const origWrite = process.stdout.write.bind(process.stdout);
+    const origLog = console.log;
+    process.stdout.write = () => true;
+    console.log = () => {};
+    try {
+      await discoverCommand(projectName);
+      await generateCommand(projectName);
+    } finally {
+      process.stdout.write = origWrite;
+      console.log = origLog;
+    }
+
+    const generatedDir = join(projDir, "tests", "generated");
+    if (!existsSync(generatedDir)) throw new Error("tests/generated/ was not created");
+    const specs = readdirSync(generatedDir).filter((f) => f.endsWith(".spec.ts"));
+    if (specs.length === 0) throw new Error("no .spec.ts files were written");
+
+    const manifestPath = join(projDir, ".mtest", "manifest.json");
+    if (!existsSync(manifestPath)) throw new Error("manifest.json was not written");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const entryCount = Object.keys(manifest.entries).length;
+    if (entryCount !== specs.length) {
+      throw new Error(`manifest entry count (${entryCount}) != spec file count (${specs.length})`);
+    }
+    if (manifest.promptVersion !== "2026.05.04-v1") {
+      throw new Error(`manifest.promptVersion=${manifest.promptVersion} (expected 2026.05.04-v1)`);
+    }
+
+    // Idempotency: second run must produce zero new specs.
+    const mtimesBefore = specs.map((f) =>
+      readFileSync(join(generatedDir, f), "utf8")
+    );
+    process.stdout.write = () => true;
+    console.log = () => {};
+    try {
+      await generateCommand(projectName);
+    } finally {
+      process.stdout.write = origWrite;
+      console.log = origLog;
+    }
+    const mtimesAfter = specs.map((f) =>
+      readFileSync(join(generatedDir, f), "utf8")
+    );
+    if (JSON.stringify(mtimesBefore) !== JSON.stringify(mtimesAfter)) {
+      throw new Error("second generate run modified spec files (cache miss)");
+    }
+
+    return `→ ${specs.length} specs, manifest persisted, idempotent re-run`;
+  } finally {
+    server.close();
+    if (priorDryRun === undefined) delete process.env.MTEST_GENERATE_DRY_RUN;
+    else process.env.MTEST_GENERATE_DRY_RUN = priorDryRun;
+    rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
 const passed = checks.filter((c) => c.ok).length;
 const failed = checks.length - passed;
 
 console.log("");
 if (failed === 0) {
-  console.log(green(`✓ all ${passed} checks passed — Phase 0 + Phase 1 wiring is good.`));
+  console.log(
+    green(`✓ all ${passed} checks passed — Phase 0 + Phase 1 + Phase 2 wiring is good.`)
+  );
   process.exit(0);
 } else {
   console.log(red(`✗ ${failed} of ${checks.length} checks failed.`));
