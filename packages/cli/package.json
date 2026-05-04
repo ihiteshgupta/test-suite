@@ -17,6 +17,7 @@
     "@mtest/adapter-web": "*",
     "@mtest/adapter-api": "*",
     "@mtest/generator": "*",
+    "@mtest/coverage": "*",
     "commander": "^12.1.0",
     "kleur": "^4.1.5",
     "yaml": "^2.6.0"
