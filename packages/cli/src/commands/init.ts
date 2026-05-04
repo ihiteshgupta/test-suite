@@ -29,6 +29,7 @@ export async function initCommand(
     testDir: "tests",
     auth: { type: "none" },
     generation: {
+      model: "claude-sonnet-4-6",
       includeCategories: ["happy-path", "validation", "auth", "network"],
     },
     agenticLoop: {
@@ -70,6 +71,34 @@ test('placeholder smoke — replace me with mtest generate', async ({ page }) =>
     "utf8"
   );
 
-  console.log(kleur.green("✓ ") + `Created project "${project}" at ${dir}`);
-  console.log(kleur.dim("  next: edit config.yaml, then `mtest run " + project + "`"));
+  console.log(kleur.green("✓ ") + kleur.bold(`Created project "${project}"`) + kleur.dim(` at ${dir}`));
+  console.log("");
+  console.log(kleur.bold("Next steps:"));
+  if (!opts.webUrl) {
+    console.log(
+      kleur.yellow("  1. ") +
+        `Set ${kleur.cyan("web.baseUrl")} in ${kleur.dim(`projects/${project}/config.yaml`)} (or re-run with --web-url)`
+    );
+  }
+  console.log(
+    kleur.yellow(`  ${opts.webUrl ? "1" : "2"}. `) +
+      kleur.cyan(`mtest discover ${project}`) +
+      kleur.dim("   # crawl the UI + API → inventory.json")
+  );
+  console.log(
+    kleur.yellow(`  ${opts.webUrl ? "2" : "3"}. `) +
+      `${kleur.dim("export ANTHROPIC_API_KEY=...")} ${kleur.dim("&&")} ` +
+      kleur.cyan(`mtest generate ${project}`) +
+      kleur.dim("   # Claude → tests/generated/")
+  );
+  console.log(
+    kleur.yellow(`  ${opts.webUrl ? "3" : "4"}. `) +
+      kleur.cyan(`mtest run ${project}`) +
+      kleur.dim("   # execute via Playwright")
+  );
+  console.log(
+    kleur.yellow(`  ${opts.webUrl ? "4" : "5"}. `) +
+      kleur.cyan(`mtest report ${project}`) +
+      kleur.dim("   # coverage matrix → coverage/index.html")
+  );
 }
