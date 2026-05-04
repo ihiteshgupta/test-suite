@@ -7,3 +7,9 @@
 export type { DiscoveryInventoryItem } from "@mtest/core";
 export { discoverFromOpenApi } from "./openapi.js";
 export { discoverFromRepo } from "./repo-routes.js";
+export {
+  runApiSuite,
+  type ApiSuiteOptions,
+  type ApiSuiteResult,
+  type ApiSuiteFailure,
+} from "./runner.js";
