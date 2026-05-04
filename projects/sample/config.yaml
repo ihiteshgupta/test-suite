@@ -1,0 +1,32 @@
+# Sample project — used to validate the framework end-to-end.
+# Tests run against playwright.dev (a stable public site).
+name: sample
+description: Smoke test against playwright.dev to verify the framework is wired up.
+
+testDir: tests
+
+web:
+  baseUrl: https://github.com
+  startPaths:
+    - /
+  excludePaths: []
+  viewports:
+    - name: desktop
+      width: 1280
+      height: 720
+
+auth:
+  type: none
+
+generation:
+  includeCategories:
+    - happy-path
+    - validation
+    - network
+
+agenticLoop:
+  enabled: false
+  mode: semi-auto
+  maxIterations: 5
+  writableGlobs:
+    - src/**

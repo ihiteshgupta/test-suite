@@ -1,0 +1,70 @@
+flowchart TB
+    subgraph Project["Per-Project Setup"]
+        CFG[config.yaml<br/>URLs, auth, env]
+    end
+
+    subgraph Core["margadeshaka-test Core"]
+        DISC[Discovery<br/>crawl UI, parse OpenAPI]
+        GEN[Generator<br/>Claude writes tests]
+        COV[Coverage Matrix<br/>element × state × input]
+        HEAL[Self-Healer<br/>fixes drifted selectors]
+        REP[Reporters<br/>HTML, Slack, email]
+    end
+
+    subgraph Adapters["Runtime Adapters"]
+        WEB[Web<br/>Playwright]
+        MOB[Mobile<br/>Maestro + Appium]
+        API[API<br/>Playwright + Pytest]
+    end
+
+    subgraph Targets["Targets Under Test"]
+        DRO[Dronacharya]
+        SAK[Sakha]
+        FUT[Future projects...]
+    end
+
+    subgraph Output["Outputs"]
+        DASH[Live Dashboard]
+        SLACK[Slack alerts]
+        CI[CI gates / PR blocks]
+    end
+
+    CFG --> DISC
+    DISC --> GEN
+    GEN --> WEB
+    GEN --> MOB
+    GEN --> API
+    WEB --> DRO
+    WEB --> SAK
+    WEB --> FUT
+    MOB --> DRO
+    MOB --> SAK
+    MOB --> FUT
+    API --> DRO
+    API --> SAK
+    API --> FUT
+    WEB --> COV
+    MOB --> COV
+    API --> COV
+    COV --> HEAL
+    HEAL --> GEN
+    COV --> REP
+    REP --> DASH
+    REP --> SLACK
+    REP --> CI
+
+    subgraph Loop["Agentic Feedback Loop"]
+        BUNDLE[Failure Bundle<br/>trace + screenshot + prompt]
+        TRIAGE[Triage<br/>severity, auto-fix candidate?]
+        CC[Claude Code<br/>headless via MCP]
+        PR[Fix PR<br/>auto-rerun tests]
+    end
+
+    COV --> BUNDLE
+    BUNDLE --> TRIAGE
+    TRIAGE --> CC
+    CC --> PR
+    PR --> WEB
+    PR --> MOB
+    PR --> API
+    PR --> SLACK
