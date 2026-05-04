@@ -23,3 +23,8 @@ export {
   type BuildPromptInput,
   type BuiltPrompt,
 } from "./prompt.js";
+export {
+  callClaude,
+  type CallClaudeInput,
+  type CallClaudeOutput,
+} from "./claude.js";
