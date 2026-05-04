@@ -34,3 +34,11 @@ export {
   type GenerateResult,
   type GenerateProgressEvent,
 } from "./orchestrator.js";
+export {
+  proposeSelectorFix,
+  triageFailure,
+  type ProposeSelectorFixInput,
+  type ProposeSelectorFixOutput,
+  type TriageFailureInput,
+  type TriageFailureOutput,
+} from "./self-heal.js";
