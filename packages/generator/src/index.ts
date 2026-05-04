@@ -28,3 +28,9 @@ export {
   type CallClaudeInput,
   type CallClaudeOutput,
 } from "./claude.js";
+export {
+  generateForProject,
+  type GenerateOptions,
+  type GenerateResult,
+  type GenerateProgressEvent,
+} from "./orchestrator.js";
