@@ -493,6 +493,75 @@ await check("self-heal + triage modules return well-formed dry-run stubs", async
   }
 });
 
+await check("failure-bundle reporter writes manifest + prompt + console", async () => {
+  const { default: FailureBundleReporter } = await import(
+    "../packages/adapter-web/dist/failure-reporter.js"
+  );
+  const outDir = resolve(repoRoot, "_verify_failure_bundles");
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const priorOut = process.env.MTEST_FAILURE_BUNDLE_DIR;
+  const priorProj = process.env.MTEST_PROJECT;
+  process.env.MTEST_FAILURE_BUNDLE_DIR = outDir;
+  process.env.MTEST_PROJECT = "_verify";
+
+  try {
+    const reporter = new FailureBundleReporter();
+    reporter.onBegin({}, {});
+    reporter.onTestEnd(
+      {
+        id: "tid",
+        title: "demo failing test",
+        titlePath: () => ["Suite", "demo failing test"],
+        location: { file: "tests/demo.spec.ts", line: 12 },
+      },
+      {
+        status: "failed",
+        duration: 100,
+        retry: 0,
+        error: { message: "Timeout 5000ms exceeded.", stack: "TimeoutError: ...\n    at locator.click" },
+        stdout: ["log line\n"],
+        stderr: [],
+      }
+    );
+    reporter.onEnd({});
+
+    const bundles = readdirSync(outDir);
+    if (bundles.length !== 1) throw new Error(`expected 1 bundle, got ${bundles.length}`);
+    const bundleDir = resolve(outDir, bundles[0]);
+    const files = readdirSync(bundleDir).sort();
+    for (const required of ["console.log", "error.txt", "manifest.json", "prompt.md"]) {
+      if (!files.includes(required)) throw new Error(`missing ${required} in bundle`);
+    }
+    const manifest = JSON.parse(readFileSync(resolve(bundleDir, "manifest.json"), "utf8"));
+    if (manifest.testTitle !== "demo failing test") throw new Error("testTitle wrong");
+    const prompt = readFileSync(resolve(bundleDir, "prompt.md"), "utf8");
+    if (!prompt.includes("## Constraints"))
+      throw new Error("prompt.md missing Constraints section");
+    return `→ bundle ${bundles[0].slice(-30)} with all 4 expected files`;
+  } finally {
+    if (priorOut === undefined) delete process.env.MTEST_FAILURE_BUNDLE_DIR;
+    else process.env.MTEST_FAILURE_BUNDLE_DIR = priorOut;
+    if (priorProj === undefined) delete process.env.MTEST_PROJECT;
+    else process.env.MTEST_PROJECT = priorProj;
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+await check("mcp server registers all four expected tools", async () => {
+  const { createServer, TOOL_NAMES } = await import(
+    "../packages/mcp-server/dist/index.js"
+  );
+  if (TOOL_NAMES.length !== 4) throw new Error(`expected 4 tools, got ${TOOL_NAMES.length}`);
+  const server = createServer();
+  if (server.constructor.name !== "Server") throw new Error("createServer didn't return Server");
+  const expected = ["replay_failure", "run_test", "get_coverage", "propose_fix"];
+  for (const t of expected) {
+    if (!TOOL_NAMES.includes(t)) throw new Error(`missing tool: ${t}`);
+  }
+  return `→ ${TOOL_NAMES.join(", ")}`;
+});
+
 await check("github actions workflow file exists and looks valid", async () => {
   const path = resolve(repoRoot, ".github/workflows/mtest.yml");
   if (!existsSync(path)) throw new Error("mtest.yml missing");
@@ -536,7 +605,7 @@ console.log("");
 if (failed === 0) {
   console.log(
     green(
-      `✓ all ${passed} checks passed — Phase 0+1+2+3+4+5 wiring is good.`
+      `✓ all ${passed} checks passed — Phase 0+1+2+3+4+5+6 wiring is good.`
     )
   );
   process.exit(0);
