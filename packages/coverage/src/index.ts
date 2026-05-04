@@ -11,3 +11,4 @@ export {
   type PlaywrightJsonReport,
   type ComputeCoverageInput,
 } from "./compute.js";
+export { renderDashboard } from "./renderer.js";
