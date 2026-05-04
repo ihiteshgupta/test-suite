@@ -1,0 +1,22 @@
+{
+  "name": "@mtest/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mtest-mcp": "./bin/mtest-mcp.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@mtest/core": "*",
+    "@mtest/generator": "*",
+    "@mtest/coverage": "*",
+    "zod": "^3.23.0"
+  }
+}
