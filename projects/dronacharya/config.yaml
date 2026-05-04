@@ -1,0 +1,65 @@
+# Dronacharya — placeholder config.yaml
+#
+# This file is committed as a starting point for the first real project drop-in
+# (PLAN.md §4 Phase 7). Before running anything against it, replace the
+# placeholder URLs below with real Dronacharya endpoints. The auth and
+# inventory-shape settings can stay as-is for an initial run.
+
+name: dronacharya
+description: Margadeshaka Dronacharya — first real project drop-in for mtest
+
+testDir: tests
+
+auth:
+  # Once you have a session-auth flow, switch to type: session and point
+  # storageStatePath at the saved storage file (Phase 5 will generate it
+  # automatically; for now create it manually with `playwright codegen`).
+  type: none
+
+web:
+  # TODO: replace with the real Dronacharya web URL
+  baseUrl: https://dronacharya.example.com
+  startPaths:
+    - /
+  excludePaths:
+    - /admin/**
+    - /static/**
+  viewports:
+    - name: desktop
+      width: 1280
+      height: 720
+    - name: mobile
+      width: 390
+      height: 844
+
+api:
+  # TODO: replace with the real Dronacharya API URL
+  baseUrl: https://api.dronacharya.example.com
+  # Drop in an OpenAPI spec path here if Dronacharya has one. Otherwise
+  # uncomment routesFromRepo and point sourceDir at the backend code.
+  # openApiPath: ../dronacharya-backend/openapi.yaml
+  # routesFromRepo:
+  #   framework: express
+  #   sourceDir: ../dronacharya-backend/src/routes
+
+mobile:
+  platform: both
+  bundleId: com.margadeshaka.dronacharya
+
+generation:
+  model: claude-sonnet-4-6
+  # Start narrow, grow as you trust the generated tests.
+  includeCategories:
+    - happy-path
+    - validation
+    - auth
+    - network
+
+agenticLoop:
+  # Disabled by default for the first drop-in. Enable once you've watched
+  # a few generated PRs land cleanly and you trust the loop.
+  enabled: false
+  mode: semi-auto
+  maxIterations: 5
+  writableGlobs:
+    - src/**
