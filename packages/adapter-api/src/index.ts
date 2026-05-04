@@ -5,3 +5,4 @@
  * or a source-tree walk of route definitions.
  */
 export type { DiscoveryInventoryItem } from "@mtest/core";
+export { discoverFromOpenApi } from "./openapi.js";

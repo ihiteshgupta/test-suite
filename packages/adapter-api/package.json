@@ -10,6 +10,7 @@
     "dev": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
+    "@apidevtools/swagger-parser": "^10.1.0",
     "@mtest/core": "*"
   }
 }
