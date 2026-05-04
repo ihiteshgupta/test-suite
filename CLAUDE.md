@@ -10,11 +10,13 @@ Founder: Hitesh. Read `PLAN.md` for the full vision and the 7-phase roadmap.
 
 ## Current status
 
-**Phase 2 — AI Test Generation: COMPLETE.**
+**Phase 3 — Coverage Matrix: COMPLETE.**
 
 What works:
-- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/generator`, `@mtest/cli`
-- `mtest` CLI: `init`, `run`, `discover` (live), `generate` (live), plus stub for `report`
+- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/generator`, `@mtest/coverage`, `@mtest/cli`
+- `mtest` CLI: `init`, `run`, `discover` (live), `generate` (live), `report` (live)
+- **Coverage matrix** in `@mtest/coverage` — crosses inventory × categories with manifest entries + (optional) Playwright JSON report; per-cell status passing/failing/flaky/stale/uncovered
+- **`mtest report <project>`** writes `projects/<name>/coverage/{matrix.json,index.html}` — self-contained HTML dashboard, no JS framework, color-coded grid + uncovered-items list
 - Per-project `config.yaml` schema (Zod-validated). New: `generation.model` (default `claude-sonnet-4-6`)
 - Playwright wrapper that runs tests against a project's `tests/` folder
 - **Web crawler + OpenAPI/Express parsers** writing `projects/<name>/inventory.json` with stable, content-hashed element IDs
@@ -25,9 +27,9 @@ What works:
 - **`ANTHROPIC_API_KEY` env var** required for live runs; CLI gives a clear actionable error if missing
 - Generated specs land at `projects/<name>/<testDir>/generated/` (e.g. `web-login.spec.ts`, `api-users.spec.ts`)
 - Sample project at `projects/sample/` proves the wiring
-- `npm run verify` runs `scripts/verify.mjs` — 6 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2, hermetic, ~3s)
+- `npm run verify` runs `scripts/verify.mjs` — 7 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2 + 1 Phase-3, hermetic, ~3s)
 
-What's next: **Phase 3 — Coverage Matrix dashboard**. Track every (element × state × input) cell across the inventory and the generated tests, surface uncovered cells in a live HTML dashboard, generate a weekly auto-report. See PLAN.md §4 Phase 3.
+What's next: **Phase 4 — Mobile (Maestro) + API parity**. Add `@mtest/adapter-mobile` (Maestro YAML emitter for screen flows; Maestro CLI required for execution) and grow `@mtest/adapter-api` from a discovery-only adapter into one that also runs contract tests against the discovered API surface. See PLAN.md §4 Phase 4.
 
 ## Conventions
 
@@ -52,6 +54,9 @@ What's next: **Phase 3 — Coverage Matrix dashboard**. Track every (element × 
 | `packages/cli/src/index.ts` | CLI command wiring |
 | `packages/cli/src/commands/discover.ts` | Phase 1 orchestrator — fans out to all 3 discovery adapters and writes inventory.json |
 | `packages/cli/src/commands/generate.ts` | Phase 2 thin wrapper — pre-flight checks + delegates to `@mtest/generator` |
+| `packages/cli/src/commands/report.ts` | Phase 3 thin wrapper — loads inventory + manifest + (optional) Playwright JSON, writes coverage dashboard |
+| `packages/coverage/src/compute.ts` | `computeCoverage(...)` — produces the (item × category) matrix |
+| `packages/coverage/src/renderer.ts` | `renderDashboard(...)` — self-contained HTML output |
 | `packages/adapter-web/src/runner.ts` | Generates Playwright config + spawns runner |
 | `packages/adapter-web/src/crawler.ts` | Phase 1 web crawler (BFS + interactive-element collection) |
 | `packages/adapter-api/src/openapi.ts` | OpenAPI / Swagger spec → inventory items |
@@ -69,13 +74,14 @@ What's next: **Phase 3 — Coverage Matrix dashboard**. Track every (element × 
 ```bash
 npm install
 npx playwright install chromium    # one-time
-npm run build                       # build all workspaces (core → adapter-web → adapter-api → generator → cli)
-npm run verify                      # self-check (~3s, hermetic, 6 checks)
+npm run build                       # build all workspaces (core → adapter-web → adapter-api → generator → coverage → cli)
+npm run verify                      # self-check (~3s, hermetic, 7 checks)
 npm run test:sample                 # full Playwright runner against the sample
 npm run mtest -- init <project>     # scaffold a new project
 npm run mtest -- discover <project> # crawl + parse → projects/<name>/inventory.json
 npm run mtest -- generate <project> # Claude → projects/<name>/<testDir>/generated/*.spec.ts
 npm run mtest -- run <project>      # run a project's suite
+npm run mtest -- report <project>   # coverage matrix → projects/<name>/coverage/{matrix.json,index.html}
 
 # Phase 2 controls
 ANTHROPIC_API_KEY=...                       # required for live `mtest generate`
@@ -99,8 +105,8 @@ MTEST_GENERATE_DRY_RUN=1                    # bypass the API; emit test.skip() s
 | 0 | Foundation | ✅ Done |
 | 1 | Auto-Discovery (web crawler + OpenAPI parse + repo-mode) | ✅ Done |
 | 2 | AI Test Generation via Claude API | ✅ Done |
-| 3 | Coverage Matrix dashboard | Next |
-| 4 | Mobile (Maestro) + API parity | |
+| 3 | Coverage Matrix dashboard | ✅ Done |
+| 4 | Mobile (Maestro) + API parity | Next |
 | 5 | Self-healing tests + CI | |
 | 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | |
 | 7 | First real project drop-in (Dronacharya) | |

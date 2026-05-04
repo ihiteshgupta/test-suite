@@ -263,13 +263,124 @@ await check("generate (dry-run) writes specs + manifest, second run is a no-op",
   }
 });
 
+// ─── Phase 3 ───────────────────────────────────────────────────────────────
+
+await check("report writes coverage matrix.json + dashboard html", async () => {
+  const fixtureDir = resolve(repoRoot, "scripts/fixtures/tiny-site");
+  const projectName = "_verify";
+  const projDir = resolve(repoRoot, "projects", projectName);
+
+  rmSync(projDir, { recursive: true, force: true });
+  mkdirSync(projDir, { recursive: true });
+
+  const server = createServer((req, res) => {
+    let path = req.url === "/" ? "/index.html" : req.url;
+    if (!path.endsWith(".html")) path += ".html";
+    const file = join(fixtureDir, path);
+    if (!existsSync(file)) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader("content-type", "text/html");
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  writeFileSync(
+    join(projDir, "config.yaml"),
+    `name: ${projectName}\ntestDir: tests\nauth:\n  type: none\nweb:\n  baseUrl: http://127.0.0.1:${port}\n  startPaths: ['/']\n  excludePaths: []\n`
+  );
+
+  const priorDryRun = process.env.MTEST_GENERATE_DRY_RUN;
+  process.env.MTEST_GENERATE_DRY_RUN = "1";
+  try {
+    const { discoverCommand } = await import("../packages/cli/dist/commands/discover.js");
+    const { generateCommand } = await import("../packages/cli/dist/commands/generate.js");
+    const { reportCommand } = await import("../packages/cli/dist/commands/report.js");
+
+    const origWrite = process.stdout.write.bind(process.stdout);
+    const origLog = console.log;
+    process.stdout.write = () => true;
+    console.log = () => {};
+    try {
+      await discoverCommand(projectName);
+      await generateCommand(projectName);
+
+      // Drop a synthetic Playwright JSON report under the project so the
+      // matrix can compute live "passing" cells without running Playwright.
+      const synthReport = {
+        suites: [
+          {
+            specs: [
+              {
+                file: "tests/generated/web-index.spec.ts",
+                tests: [{ results: [{ status: "passed" }] }],
+              },
+              {
+                file: "tests/generated/web-about.html.spec.ts",
+                tests: [{ results: [{ status: "passed" }] }],
+              },
+              {
+                file: "tests/generated/web-form.html.spec.ts",
+                tests: [
+                  { results: [{ status: "passed" }] },
+                  { results: [{ status: "failed" }] },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      mkdirSync(join(projDir, "playwright-report"), { recursive: true });
+      writeFileSync(
+        join(projDir, "playwright-report", "results.json"),
+        JSON.stringify(synthReport)
+      );
+
+      await reportCommand(projectName);
+    } finally {
+      process.stdout.write = origWrite;
+      console.log = origLog;
+    }
+
+    const matrixPath = join(projDir, "coverage", "matrix.json");
+    const htmlPath = join(projDir, "coverage", "index.html");
+    if (!existsSync(matrixPath)) throw new Error("coverage/matrix.json was not written");
+    if (!existsSync(htmlPath)) throw new Error("coverage/index.html was not written");
+
+    const matrix = JSON.parse(readFileSync(matrixPath, "utf8"));
+    if (matrix.totalCells === 0) throw new Error("matrix has no cells");
+    // With the synthetic report, web-index + web-about pass, web-form is flaky.
+    if (matrix.byStatus.passing === 0)
+      throw new Error("expected ≥1 passing cell (synthetic report had 2 fully-passing groups)");
+    if (matrix.byStatus.flaky === 0)
+      throw new Error("expected ≥1 flaky cell (synthetic report had a 1-pass+1-fail group)");
+
+    const html = readFileSync(htmlPath, "utf8");
+    if (!html.startsWith("<!doctype html>")) throw new Error("dashboard html doesn't look like html");
+    if (!html.includes(matrix.project))
+      throw new Error("dashboard html doesn't mention the project name");
+
+    return `→ ${matrix.totalCells} cells, ${matrix.byStatus.passing}p/${matrix.byStatus.flaky}f, html ok`;
+  } finally {
+    server.close();
+    if (priorDryRun === undefined) delete process.env.MTEST_GENERATE_DRY_RUN;
+    else process.env.MTEST_GENERATE_DRY_RUN = priorDryRun;
+    rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
 const passed = checks.filter((c) => c.ok).length;
 const failed = checks.length - passed;
 
 console.log("");
 if (failed === 0) {
   console.log(
-    green(`✓ all ${passed} checks passed — Phase 0 + Phase 1 + Phase 2 wiring is good.`)
+    green(
+      `✓ all ${passed} checks passed — Phase 0 + Phase 1 + Phase 2 + Phase 3 wiring is good.`
+    )
   );
   process.exit(0);
 } else {
