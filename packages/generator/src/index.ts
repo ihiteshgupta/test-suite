@@ -7,3 +7,10 @@
  * + prompt version + model) haven't changed.
  */
 export type { DiscoveryInventoryItem, ProjectConfig } from "@mtest/core";
+export {
+  readManifest,
+  writeManifest,
+  manifestPath,
+  type GenerationManifest,
+  type ManifestEntry,
+} from "./manifest.js";
