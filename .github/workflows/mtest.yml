@@ -1,0 +1,86 @@
+# mtest framework CI — runs on every PR + pushes to main.
+#
+# Stage 1: build + verify (hermetic, fast, always runs)
+# Stage 2: full pipeline against the sample project (dry-run by default —
+#          set ANTHROPIC_API_KEY as a repo secret to enable live test generation)
+
+name: mtest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: build + verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build all workspaces
+        run: npm run build
+
+      - name: Run hermetic self-check
+        run: npm run verify
+        env:
+          # Sandboxed CI runners need --no-sandbox flags on Chromium
+          MTEST_NO_BROWSER_SANDBOX: "1"
+
+  pipeline:
+    name: discover + generate + report (dry-run)
+    runs-on: ubuntu-latest
+    needs: verify
+    if: github.event_name != 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+
+      # Sample project is the canonical hermetic target. The pipeline job is a
+      # smoke that the CLI plumbing holds together end-to-end against real
+      # config files; the heavy lifting is in `npm run verify`.
+      - name: discover
+        run: node packages/cli/bin/mtest.js discover sample
+        env:
+          MTEST_NO_BROWSER_SANDBOX: "1"
+        continue-on-error: true
+
+      - name: generate (dry-run unless ANTHROPIC_API_KEY is configured)
+        run: node packages/cli/bin/mtest.js generate sample
+        env:
+          MTEST_GENERATE_DRY_RUN: ${{ secrets.ANTHROPIC_API_KEY && '0' || '1' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        continue-on-error: true
+
+      - name: report
+        run: node packages/cli/bin/mtest.js report sample
+        continue-on-error: true
+
+      - name: Upload coverage dashboard
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ github.run_id }}
+          path: projects/sample/coverage/
+          if-no-files-found: ignore
