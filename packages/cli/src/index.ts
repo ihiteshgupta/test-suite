@@ -5,6 +5,7 @@ import { runCommand } from "./commands/run.js";
 import { discoverCommand } from "./commands/discover.js";
 import { generateCommand } from "./commands/generate.js";
 import { reportCommand } from "./commands/report.js";
+import { fixFailureCommand } from "./commands/fix-failure.js";
 
 const program = new Command();
 
@@ -43,6 +44,11 @@ program
   .command("report <project>")
   .description("Open the coverage matrix dashboard (Phase 3)")
   .action(reportCommand);
+
+program
+  .command("fix-failure <project> <bundle-id>")
+  .description("Feed a failure bundle to Claude Code (`claude -p`) for autofix (Phase 6)")
+  .action(fixFailureCommand);
 
 program.parseAsync(process.argv).catch((err) => {
   console.error(kleur.red("✗ ") + (err instanceof Error ? err.message : String(err)));
