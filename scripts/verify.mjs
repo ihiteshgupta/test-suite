@@ -598,6 +598,43 @@ await check("maestro emitter produces flow yaml grouped by screen", async () => 
   return `→ 2 flows, ${flows[0].itemIds.length + flows[1].itemIds.length} items mapped`;
 });
 
+// ─── Phase 7 ───────────────────────────────────────────────────────────────
+
+await check("dronacharya placeholder config loads + mtest init produces valid output", async () => {
+  // 1. The committed dronacharya config should load cleanly through Zod.
+  const dronacharyaConfig = loadProjectConfig("dronacharya", repoRoot);
+  if (dronacharyaConfig.name !== "dronacharya")
+    throw new Error("dronacharya config name mismatch");
+  if (!dronacharyaConfig.web?.baseUrl)
+    throw new Error("dronacharya config missing web.baseUrl");
+
+  // 2. Round-trip mtest init: scaffold a temp project, load its config, clean up.
+  const tmpProject = "_verify_init";
+  const tmpDir = resolve(repoRoot, "projects", tmpProject);
+  rmSync(tmpDir, { recursive: true, force: true });
+  try {
+    const { initCommand } = await import("../packages/cli/dist/commands/init.js");
+    const origWrite = process.stdout.write.bind(process.stdout);
+    const origLog = console.log;
+    process.stdout.write = () => true;
+    console.log = () => {};
+    try {
+      await initCommand(tmpProject, { webUrl: "https://example.com" });
+    } finally {
+      process.stdout.write = origWrite;
+      console.log = origLog;
+    }
+    const fresh = loadProjectConfig(tmpProject, repoRoot);
+    if (fresh.name !== tmpProject) throw new Error("init config name mismatch");
+    if (!fresh.web?.baseUrl) throw new Error("init config missing web.baseUrl");
+    if (fresh.generation.model !== "claude-sonnet-4-6")
+      throw new Error("init config missing generation.model default");
+    return `→ dronacharya + ${tmpProject} both load + validate cleanly`;
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 const passed = checks.filter((c) => c.ok).length;
 const failed = checks.length - passed;
 
@@ -605,7 +642,7 @@ console.log("");
 if (failed === 0) {
   console.log(
     green(
-      `✓ all ${passed} checks passed — Phase 0+1+2+3+4+5+6 wiring is good.`
+      `✓ all ${passed} checks passed — every phase (0-7) is wired up.`
     )
   );
   process.exit(0);

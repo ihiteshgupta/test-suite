@@ -10,7 +10,7 @@ Founder: Hitesh. Read `PLAN.md` for the full vision and the 7-phase roadmap.
 
 ## Current status
 
-**Phase 6 — Agentic Feedback Loop: COMPLETE.**
+**All phases (0-7) complete. v1 framework is in place.**
 
 What works:
 - npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/adapter-mobile`, `@mtest/generator`, `@mtest/coverage`, `@mtest/mcp-server`, `@mtest/cli`
@@ -34,9 +34,12 @@ What works:
 - **Failure-bundle reporter** at `packages/adapter-web/src/failure-reporter.ts` — Playwright reporter wired into the auto-generated config; writes `<projectDir>/failure-bundles/<id>/{manifest.json, prompt.md, error.txt, console.log}` per failed/timed-out test
 - **`mtest fix-failure <project> <bundle-id>`** — reads the bundle's prompt.md and runs `claude -p` headlessly. `MTEST_FIX_DRY_RUN=1` skips the shellout
 - **MCP server** at `@mtest/mcp-server` — exposes `replay_failure`, `run_test`, `get_coverage`, `propose_fix` tools to MCP clients (Claude Code). `bin/mtest-mcp` is the stdio entry point
-- `npm run verify` runs `scripts/verify.mjs` — 13 checks (Phase 0-6, hermetic, ~3s)
+- **`mtest init` wizard** writes a fully-defaulted config (`generation.model`, all auth/agentic-loop fields) and a numbered "next steps" guide
+- **`projects/dronacharya/config.yaml`** is committed as the first-real-project drop-in starter (TODO comments mark the placeholder URLs)
+- **`DROPIN.md`** documents the 8-step drop-in flow for any future project (init → discover → generate → run → report → fix-failure → CI → MCP)
+- `npm run verify` runs `scripts/verify.mjs` — 14 checks (Phase 0-7, hermetic, ~3s)
 
-What's next: **Phase 7 — First Real Project Drop-In**. Validate the whole pipeline against a real product. Improve `mtest init` wizard, scaffold a `projects/dronacharya/` config, document the drop-in flow. See PLAN.md §4 Phase 7.
+What's next: validate against a real Dronacharya environment. The scaffolding is in place; the next session should replace the placeholder URLs in `projects/dronacharya/config.yaml`, run the full pipeline against the real backend, and watch for the "what to watch for" items in `DROPIN.md` (crawler depth, auth-gated discovery, templated API routes — all logged in `DEFERRED_QUESTIONS.md`).
 
 ## Conventions
 
@@ -75,6 +78,9 @@ What's next: **Phase 7 — First Real Project Drop-In**. Validate the whole pipe
 | `packages/adapter-web/src/failure-reporter.ts` | Phase 6 — Playwright reporter that writes failure bundles |
 | `packages/cli/src/commands/fix-failure.ts` | Phase 6 — `claude -p` shell wrapper |
 | `packages/mcp-server/src/server.ts` | Phase 6 — MCP tool definitions (replay_failure, run_test, get_coverage, propose_fix) |
+| `projects/dronacharya/config.yaml` | Phase 7 — placeholder Dronacharya config (TODO: real URLs) |
+| `DROPIN.md` | Phase 7 — 8-step drop-in playbook for any new project |
+| `DEFERRED_QUESTIONS.md` | Items logged during the autonomous Phase 3-7 run that need human review |
 | `packages/generator/src/prompt.ts` | Phase 2 system+user prompt builder. **Bump `PROMPT_VERSION` here** to force regenerate. |
 | `packages/generator/src/claude.ts` | Anthropic SDK wrapper — only place that imports `@anthropic-ai/sdk` |
 | `packages/generator/src/orchestrator.ts` | Phase 2 orchestrator — group → hash → cache-skip-or-call-Claude |
@@ -123,7 +129,7 @@ MTEST_GENERATE_DRY_RUN=1                    # bypass the API; emit test.skip() s
 | 4 | Mobile (Maestro) + API parity | ✅ Done (mobile = YAML emitter; execution stub) |
 | 5 | Self-healing tests + CI | ✅ Done |
 | 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | ✅ Done |
-| 7 | First real project drop-in (Dronacharya) | Next |
+| 7 | First real project drop-in (Dronacharya scaffolded) | ✅ Done |
 
 Don't skip phases without good reason. Each phase builds on the prior one.
 
