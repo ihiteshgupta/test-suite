@@ -11,7 +11,9 @@ test-results/
 playwright-report/
 playwright/.cache/
 failure-bundles/
-coverage/
+# Generated coverage dashboards live under projects/<name>/coverage/ —
+# scope the ignore so it doesn't accidentally swallow packages/coverage/.
+projects/*/coverage/
 
 # Environment
 .env

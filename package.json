@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @mtest/core && npm run build -w @mtest/adapter-web && npm run build -w @mtest/adapter-api && npm run build -w @mtest/generator && npm run build -w @mtest/cli",
+    "build": "npm run build -w @mtest/core && npm run build -w @mtest/adapter-web && npm run build -w @mtest/adapter-api && npm run build -w @mtest/generator && npm run build -w @mtest/coverage && npm run build -w @mtest/cli",
     "clean": "rm -rf packages/*/dist && rm -rf node_modules packages/*/node_modules projects/*/node_modules",
     "mtest": "node packages/cli/bin/mtest.js",
     "test:sample": "npm run build && node packages/cli/bin/mtest.js run sample",
