@@ -35,3 +35,7 @@ npm-debug.log*
 # Generated artifacts
 inventory.json
 generated-tests/
+
+# Verify-script scratch project (cleaned up after each run; gitignored as
+# belt-and-suspenders in case the script is killed mid-run)
+projects/_verify/

@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+/**
+ * mtest self-check.
+ *
+ * Hermetic, no-network. Verifies the full Phase 0 + Phase 1 wiring without
+ * invoking the Playwright test runner (which can hang in some sandboxed
+ * Linux containers due to worker IPC quirks).
+ *
+ * Phase 0:
+ *   1. Repo-root resolution
+ *   2. config.yaml schema parsing (sample project)
+ *   3. Playwright Chromium launch
+ *   4. A real assertion against an inline data: URL fixture
+ *
+ * Phase 1:
+ *   5. discoverCommand against the bundled tiny-site fixture writes a
+ *      well-formed inventory.json with the expected element kinds.
+ *
+ * Usage: node scripts/verify.mjs
+ */
+import { findRepoRoot, loadProjectConfig } from "@mtest/core";
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { resolve, join } from "node:path";
+
+const cyan = (s) => `\x1b[36m${s}\x1b[0m`;
+const green = (s) => `\x1b[32m${s}\x1b[0m`;
+const red = (s) => `\x1b[31m${s}\x1b[0m`;
+const dim = (s) => `\x1b[2m${s}\x1b[0m`;
+
+const checks = [];
+async function check(label, fn) {
+  process.stdout.write(`  ${dim("…")} ${label} `);
+  try {
+    const detail = await fn();
+    process.stdout.write(`\r  ${green("✓")} ${label}${detail ? " " + dim(detail) : ""}\n`);
+    checks.push({ label, ok: true });
+  } catch (err) {
+    process.stdout.write(`\r  ${red("✗")} ${label}\n`);
+    console.error(`     ${red(err.message)}`);
+    checks.push({ label, ok: false, err });
+  }
+}
+
+console.log(cyan("\nmtest self-check\n"));
+
+let repoRoot;
+let config;
+
+// ─── Phase 0 ───────────────────────────────────────────────────────────────
+
+await check("resolve repo root", async () => {
+  repoRoot = findRepoRoot();
+  return `→ ${repoRoot}`;
+});
+
+await check("load + validate projects/sample/config.yaml", async () => {
+  config = loadProjectConfig("sample", repoRoot);
+  if (config.name !== "sample") throw new Error(`expected name="sample", got "${config.name}"`);
+  if (!config.web?.baseUrl) throw new Error("web.baseUrl missing");
+  return `→ web target ${config.web.baseUrl}`;
+});
+
+const browserNeedsNoSandbox =
+  process.env.MTEST_NO_BROWSER_SANDBOX === "1" ||
+  !!process.env.CI ||
+  !!process.env.MTEST_SANDBOX;
+
+let browser;
+await check("launch Chromium", async () => {
+  const t0 = Date.now();
+  browser = await chromium.launch({
+    headless: true,
+    args: browserNeedsNoSandbox ? ["--no-sandbox", "--disable-dev-shm-usage"] : [],
+  });
+  return `→ ${Date.now() - t0}ms`;
+});
+
+await check("run hermetic page test", async () => {
+  const page = await browser.newPage();
+  await page.goto(
+    "data:text/html," +
+      encodeURIComponent(
+        '<!doctype html><html><head><title>mtest smoke</title></head><body><h1>margadeshaka-test is wired up</h1><button id="cta">Click me</button><div id="status">idle</div><script>document.getElementById("cta").addEventListener("click",()=>{document.getElementById("status").textContent="clicked";});</script></body></html>'
+      )
+  );
+  const title = await page.title();
+  if (title !== "mtest smoke") throw new Error(`expected title "mtest smoke", got "${title}"`);
+  await page.click("#cta");
+  const status = await page.locator("#status").textContent();
+  if (status !== "clicked") throw new Error(`expected status "clicked", got "${status}"`);
+  return `→ title ✓, click ✓`;
+});
+
+await browser?.close();
+
+// ─── Phase 1 ───────────────────────────────────────────────────────────────
+
+await check("discover against tiny-site fixture writes inventory.json", async () => {
+  const fixtureDir = resolve(repoRoot, "scripts/fixtures/tiny-site");
+  const projectName = "_verify";
+  const projDir = resolve(repoRoot, "projects", projectName);
+
+  rmSync(projDir, { recursive: true, force: true });
+  mkdirSync(projDir, { recursive: true });
+
+  const server = createServer((req, res) => {
+    let path = req.url === "/" ? "/index.html" : req.url;
+    if (!path.endsWith(".html")) path += ".html";
+    const file = join(fixtureDir, path);
+    if (!existsSync(file)) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader("content-type", "text/html");
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  writeFileSync(
+    join(projDir, "config.yaml"),
+    `name: ${projectName}\ntestDir: tests\nauth:\n  type: none\nweb:\n  baseUrl: http://127.0.0.1:${port}\n  startPaths: ['/']\n  excludePaths: []\n`
+  );
+
+  try {
+    const { discoverCommand } = await import(
+      "../packages/cli/dist/commands/discover.js"
+    );
+    // Silence the command's own pretty-printing during the check.
+    const origWrite = process.stdout.write.bind(process.stdout);
+    const origLog = console.log;
+    process.stdout.write = () => true;
+    console.log = () => {};
+    try {
+      await discoverCommand(projectName);
+    } finally {
+      process.stdout.write = origWrite;
+      console.log = origLog;
+    }
+
+    const invPath = join(projDir, "inventory.json");
+    if (!existsSync(invPath)) throw new Error("inventory.json was not written");
+    const inv = JSON.parse(readFileSync(invPath, "utf8"));
+    if (inv.project !== projectName) throw new Error(`project mismatch: ${inv.project}`);
+    if (!Array.isArray(inv.items) || inv.items.length === 0)
+      throw new Error("inventory.items is empty");
+
+    const kinds = new Set(inv.items.map((i) => i.kind));
+    for (const required of ["button", "link", "form", "input", "select", "textarea"]) {
+      if (!kinds.has(required))
+        throw new Error(`missing kind="${required}" in inventory (got: ${[...kinds].join(",")})`);
+    }
+    const idShape = /^web:[a-z]+:[0-9a-f]{10}$/;
+    const badId = inv.items.find((i) => !idShape.test(i.id));
+    if (badId) throw new Error(`item has malformed id: ${badId.id}`);
+
+    const externalCrawled = inv.items.some(
+      (i) => i.url && i.url.includes("external.example.com")
+    );
+    if (externalCrawled) throw new Error("crawler followed an external host");
+
+    return `→ ${inv.items.length} items, all kinds present`;
+  } finally {
+    server.close();
+    rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+const passed = checks.filter((c) => c.ok).length;
+const failed = checks.length - passed;
+
+console.log("");
+if (failed === 0) {
+  console.log(green(`✓ all ${passed} checks passed — Phase 0 + Phase 1 wiring is good.`));
+  process.exit(0);
+} else {
+  console.log(red(`✗ ${failed} of ${checks.length} checks failed.`));
+  process.exit(1);
+}
