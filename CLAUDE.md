@@ -10,22 +10,24 @@ Founder: Hitesh. Read `PLAN.md` for the full vision and the 7-phase roadmap.
 
 ## Current status
 
-**Phase 1 — Auto-Discovery: COMPLETE.**
+**Phase 2 — AI Test Generation: COMPLETE.**
 
 What works:
-- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/cli`
-- `mtest` CLI: `init`, `run`, `discover` (live), plus stubs for `generate`, `report`
-- Per-project `config.yaml` schema (Zod-validated)
+- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/generator`, `@mtest/cli`
+- `mtest` CLI: `init`, `run`, `discover` (live), `generate` (live), plus stub for `report`
+- Per-project `config.yaml` schema (Zod-validated). New: `generation.model` (default `claude-sonnet-4-6`)
 - Playwright wrapper that runs tests against a project's `tests/` folder
-- **Web crawler** in `@mtest/adapter-web` — BFS walks every reachable in-domain URL, captures every button/link/form/input/select/textarea with semantic selectors (data-testid → id → role+name → tag+nth)
-- **OpenAPI parser** in `@mtest/adapter-api` — derefs the spec and emits one inventory item per (path, method)
-- **Express repo-mode extractor** — regex-walks source for `app.METHOD(...)` / `router.METHOD(...)` (FastAPI/Flask/NestJS will throw "not yet implemented" until later)
-- **Stable element IDs** in `@mtest/core` — `web:button:4e96d756f0`-shaped, deterministic across re-runs, JSON-delimited inputs so adjacent fields can't fuse into a collision
-- `mtest discover <project>` writes `projects/<name>/inventory.json` (well-formed, deterministic)
+- **Web crawler + OpenAPI/Express parsers** writing `projects/<name>/inventory.json` with stable, content-hashed element IDs
+- **Test generator** in `@mtest/generator` — reads inventory, groups items by route (one spec file per page / API resource family), calls Claude with a project-stable system prompt + per-call user prompt
+- **Prompt caching** via `cache_control: { type: 'ephemeral' }` on the system block — system prompt sized to clear Sonnet 4.6's 2048-token cache floor
+- **Manifest-based idempotency** at `projects/<name>/.mtest/manifest.json` — content hash of `(items + categories + PROMPT_VERSION + model)`, second run skips unchanged groups
+- **Dry-run mode** (`MTEST_GENERATE_DRY_RUN=1`) emits `test.skip()` stubs without calling the API — used by the verify check and CI
+- **`ANTHROPIC_API_KEY` env var** required for live runs; CLI gives a clear actionable error if missing
+- Generated specs land at `projects/<name>/<testDir>/generated/` (e.g. `web-login.spec.ts`, `api-users.spec.ts`)
 - Sample project at `projects/sample/` proves the wiring
-- `npm run verify` runs `scripts/verify.mjs` — 5 checks (4 Phase-0 + 1 Phase-1, hermetic, ~2s)
+- `npm run verify` runs `scripts/verify.mjs` — 6 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2, hermetic, ~3s)
 
-What's next: **Phase 2 — AI Test Generation**. Use Claude API + the inventory.json from Phase 1 to generate Playwright `.spec.ts` test files into the project's test folder. Idempotent — only regenerates tests for changed inventory items. See PLAN.md §4 Phase 2.
+What's next: **Phase 3 — Coverage Matrix dashboard**. Track every (element × state × input) cell across the inventory and the generated tests, surface uncovered cells in a live HTML dashboard, generate a weekly auto-report. See PLAN.md §4 Phase 3.
 
 ## Conventions
 
@@ -48,33 +50,43 @@ What's next: **Phase 2 — AI Test Generation**. Use Claude API + the inventory.
 | `packages/core/src/paths.ts` | `findRepoRoot`, `projectDir`, `projectTestsDir` |
 | `packages/core/src/element-id.ts` | `hashElementId({...})` — deterministic IDs for every inventory item |
 | `packages/cli/src/index.ts` | CLI command wiring |
-| `packages/cli/src/commands/discover.ts` | Phase 1 orchestrator — fans out to all 3 adapters and writes inventory.json |
+| `packages/cli/src/commands/discover.ts` | Phase 1 orchestrator — fans out to all 3 discovery adapters and writes inventory.json |
+| `packages/cli/src/commands/generate.ts` | Phase 2 thin wrapper — pre-flight checks + delegates to `@mtest/generator` |
 | `packages/adapter-web/src/runner.ts` | Generates Playwright config + spawns runner |
 | `packages/adapter-web/src/crawler.ts` | Phase 1 web crawler (BFS + interactive-element collection) |
 | `packages/adapter-api/src/openapi.ts` | OpenAPI / Swagger spec → inventory items |
 | `packages/adapter-api/src/repo-routes.ts` | Express source-tree → inventory items |
+| `packages/generator/src/prompt.ts` | Phase 2 system+user prompt builder. **Bump `PROMPT_VERSION` here** to force regenerate. |
+| `packages/generator/src/claude.ts` | Anthropic SDK wrapper — only place that imports `@anthropic-ai/sdk` |
+| `packages/generator/src/orchestrator.ts` | Phase 2 orchestrator — group → hash → cache-skip-or-call-Claude |
+| `packages/generator/src/manifest.ts` | Per-project manifest read/write at `projects/<name>/.mtest/manifest.json` |
 | `projects/sample/config.yaml` | Reference config — keep this valid |
 | `scripts/fixtures/tiny-site/` | Hermetic 3-page fixture used by `verify.mjs` |
-| `scripts/verify.mjs` | Self-check — proves Phase 0+1 wiring without the test runner |
+| `scripts/verify.mjs` | Self-check — proves Phase 0+1+2 wiring without the test runner |
 
 ## Commands
 
 ```bash
 npm install
 npx playwright install chromium    # one-time
-npm run build                       # build all workspaces (core → adapter-web → adapter-api → cli)
-npm run verify                      # self-check (~2s, hermetic, 5 checks)
+npm run build                       # build all workspaces (core → adapter-web → adapter-api → generator → cli)
+npm run verify                      # self-check (~3s, hermetic, 6 checks)
 npm run test:sample                 # full Playwright runner against the sample
 npm run mtest -- init <project>     # scaffold a new project
 npm run mtest -- discover <project> # crawl + parse → projects/<name>/inventory.json
+npm run mtest -- generate <project> # Claude → projects/<name>/<testDir>/generated/*.spec.ts
 npm run mtest -- run <project>      # run a project's suite
+
+# Phase 2 controls
+ANTHROPIC_API_KEY=...                       # required for live `mtest generate`
+MTEST_GENERATE_DRY_RUN=1                    # bypass the API; emit test.skip() stubs instead
 ```
 
 ## Working with this repo — guidance for Claude Code
 
 1. **Always run `npm run verify` after changing core, paths, or schema.** Fast hermetic check.
 2. **Add new commands as `packages/cli/src/commands/<name>.ts`**, then wire in `packages/cli/src/index.ts`.
-3. **Adapter packages own their concerns.** The CLI never imports Playwright or swagger-parser directly — only through `@mtest/adapter-web` / `@mtest/adapter-api`. Same pattern for `@mtest/adapter-mobile` when it lands.
+3. **Adapter and feature packages own their third-party concerns.** The CLI never imports Playwright, swagger-parser, or `@anthropic-ai/sdk` directly — only through `@mtest/adapter-web` / `@mtest/adapter-api` / `@mtest/generator`. Same pattern for `@mtest/adapter-mobile` when it lands.
 4. **Generated files go in `projects/<name>/`**, not in `packages/`.
 5. **Keep `@mtest/core` framework-agnostic.** No Playwright/Maestro imports. Pure schema + path + type stuff.
 6. **When introducing a new dependency**, add it to the workspace that uses it, not the root.
@@ -86,8 +98,8 @@ npm run mtest -- run <project>      # run a project's suite
 |---|---|---|
 | 0 | Foundation | ✅ Done |
 | 1 | Auto-Discovery (web crawler + OpenAPI parse + repo-mode) | ✅ Done |
-| 2 | AI Test Generation via Claude API | Next |
-| 3 | Coverage Matrix dashboard | |
+| 2 | AI Test Generation via Claude API | ✅ Done |
+| 3 | Coverage Matrix dashboard | Next |
 | 4 | Mobile (Maestro) + API parity | |
 | 5 | Self-healing tests + CI | |
 | 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | |

@@ -14,7 +14,7 @@ npx playwright install chromium
 # Install the Claude Code slash commands and subagent
 bash claude-setup/install.sh
 
-# Sanity check — should print "all 5 checks passed"
+# Sanity check — should print "all 6 checks passed"
 npm run verify
 ```
 
@@ -32,7 +32,7 @@ Claude Code will auto-load `CLAUDE.md` for context. It now has:
 
 ## First prompt — copy/paste this
 
-> Read `CLAUDE.md` and `PLAN.md`. Phases 0 and 1 are complete. Plan Phase 2 (AI Test Generation via Claude API) — break it into concrete subtasks, propose them as a TodoList, and confirm with me before writing any code. The deliverable for Phase 2 is `mtest generate <project>` that reads `projects/<project>/inventory.json`, calls Claude with a prompt template per element, and writes Playwright `.spec.ts` files into the project's `testDir`. Idempotent — only regenerate tests for inventory items whose hash has changed.
+> Read `CLAUDE.md` and `PLAN.md`. Phases 0, 1, and 2 are complete. Plan Phase 3 (Coverage Matrix dashboard) — break it into concrete subtasks, propose them as a TodoList, and confirm with me before writing any code. The deliverable for Phase 3 is a live HTML dashboard at `projects/<name>/coverage/` that surfaces every (element × state × input) cell from the inventory crossed with the test outcomes — red cells for uncovered, green for passing, yellow for flaky. Should regenerate from `inventory.json` + the latest Playwright JSON report whenever `mtest report <project>` runs.
 
 ## Or just use the slash command
 
@@ -42,13 +42,13 @@ Claude Code will auto-load `CLAUDE.md` for context. It now has:
 
 It'll do roughly the same thing.
 
-## What "done" for Phase 2 looks like
+## What "done" for Phase 3 looks like
 
-- `npm run mtest -- generate sample` runs without error.
-- `projects/sample/tests/` contains Playwright spec files derived from the inventory.
-- The generator skips items whose hashed ID hasn't changed since last run.
-- `npm run verify` still passes (now 5 Phase-0+1 checks plus whatever Phase 2 adds).
-- A small section added to `PLAN.md` marking Phase 2 done and listing what was built.
+- `npm run mtest -- report sample` runs without error.
+- `projects/sample/coverage/` contains an HTML dashboard you can open in a browser.
+- Cells correctly reflect (element × state × input) × pass/fail/flaky/uncovered.
+- `npm run verify` still passes (now 6 Phase-0+1+2 checks plus whatever Phase 3 adds).
+- A small section added to `PLAN.md` marking Phase 3 done and listing what was built.
 
 ## Quick reference
 
