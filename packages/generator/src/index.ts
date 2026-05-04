@@ -14,3 +14,12 @@ export {
   type GenerationManifest,
   type ManifestEntry,
 } from "./manifest.js";
+export {
+  PROMPT_VERSION,
+  buildPrompt,
+  extractSpecCode,
+  type PageGroup,
+  type ProjectContext,
+  type BuildPromptInput,
+  type BuiltPrompt,
+} from "./prompt.js";
