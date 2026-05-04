@@ -10,7 +10,7 @@ Founder: Hitesh. Read `PLAN.md` for the full vision and the 7-phase roadmap.
 
 ## Current status
 
-**Phase 4 — Mobile + API parity: COMPLETE (mobile = scaffolded; API = live).**
+**Phase 5 — Self-healing + CI: COMPLETE.**
 
 What works:
 - npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/adapter-mobile`, `@mtest/generator`, `@mtest/coverage`, `@mtest/cli`
@@ -29,9 +29,11 @@ What works:
 - Sample project at `projects/sample/` proves the wiring
 - **API contract runner** in `@mtest/adapter-api` — `runApiSuite(inventory)` sends a request per route, asserts response status is in declared `statusCodes` (supports 2xx/3xx wildcards for repo-mode routes); skips templated paths until fixture-value generation lands
 - **Maestro flow emitter** in `@mtest/adapter-mobile` — `emitMaestroFlows(config, items)` groups mobile-layer items by `metadata.screen` and emits one runnable `.flow.yaml` per screen (execution requires the Maestro CLI; mobile inventory generation itself is a later phase)
-- `npm run verify` runs `scripts/verify.mjs` — 9 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2 + 1 Phase-3 + 2 Phase-4, hermetic, ~3s)
+- **Self-healing helpers** in `@mtest/generator/src/self-heal.ts` — `proposeSelectorFix({...})` returns `{selector, rationale}`, `triageFailure({...})` returns `{summary, category}` (categories: selector-drift, network, assertion, timeout, unknown). Dry-run-aware
+- **GitHub Actions workflow** at `.github/workflows/mtest.yml` — verify + full-pipeline jobs; live generation activates if `ANTHROPIC_API_KEY` is set as a repo secret, else dry-run
+- `npm run verify` runs `scripts/verify.mjs` — 11 checks (Phase 0-5, hermetic, ~3s)
 
-What's next: **Phase 5 — Self-Healing tests + CI**. Catch selector drift in failing tests, prompt Claude for a corrected selector, generate a GitHub Actions workflow that runs the full mtest pipeline on every PR with one-line failure-triage summaries. See PLAN.md §4 Phase 5.
+What's next: **Phase 6 — Agentic Feedback Loop with Claude Code**. Failing tests become structured prompts that Claude Code (the CLI) consumes to auto-fix product source. Failure-bundle producer (custom Playwright reporter), headless `claude -p` invocation wrapper, MCP server exposing `replay_failure`/`run_test`/`get_coverage`/`propose_fix` tools. See PLAN.md §9 for the full vision.
 
 ## Conventions
 
@@ -65,6 +67,8 @@ What's next: **Phase 5 — Self-Healing tests + CI**. Catch selector drift in fa
 | `packages/adapter-api/src/repo-routes.ts` | Express source-tree → inventory items |
 | `packages/adapter-api/src/runner.ts` | Phase 4 — `runApiSuite()` contract testing |
 | `packages/adapter-mobile/src/maestro.ts` | Phase 4 — Maestro flow YAML emitter |
+| `packages/generator/src/self-heal.ts` | Phase 5 — Claude-powered selector repair + failure triage |
+| `.github/workflows/mtest.yml` | Phase 5 — CI workflow; copy into any project that drops in mtest |
 | `packages/generator/src/prompt.ts` | Phase 2 system+user prompt builder. **Bump `PROMPT_VERSION` here** to force regenerate. |
 | `packages/generator/src/claude.ts` | Anthropic SDK wrapper — only place that imports `@anthropic-ai/sdk` |
 | `packages/generator/src/orchestrator.ts` | Phase 2 orchestrator — group → hash → cache-skip-or-call-Claude |
@@ -111,8 +115,8 @@ MTEST_GENERATE_DRY_RUN=1                    # bypass the API; emit test.skip() s
 | 2 | AI Test Generation via Claude API | ✅ Done |
 | 3 | Coverage Matrix dashboard | ✅ Done |
 | 4 | Mobile (Maestro) + API parity | ✅ Done (mobile = YAML emitter; execution stub) |
-| 5 | Self-healing tests + CI | Next |
-| 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | |
+| 5 | Self-healing tests + CI | ✅ Done |
+| 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | Next |
 | 7 | First real project drop-in (Dronacharya) | |
 
 Don't skip phases without good reason. Each phase builds on the prior one.

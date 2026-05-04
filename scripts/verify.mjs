@@ -457,6 +457,52 @@ await check("api contract runner enforces declared status codes", async () => {
   }
 });
 
+await check("self-heal + triage modules return well-formed dry-run stubs", async () => {
+  const priorDryRun = process.env.MTEST_GENERATE_DRY_RUN;
+  process.env.MTEST_GENERATE_DRY_RUN = "1";
+  try {
+    const { proposeSelectorFix, triageFailure } = await import(
+      "../packages/generator/dist/index.js"
+    );
+    const fix = await proposeSelectorFix({
+      failingSelector: "#old",
+      pageHtml: '<button data-testid="x">Hi</button>',
+      kind: "button",
+    });
+    if (!fix.dryRun) throw new Error("expected dryRun=true");
+    if (typeof fix.selector !== "string" || fix.selector.length === 0)
+      throw new Error("missing selector in fix output");
+
+    const triage = await triageFailure({
+      testName: "demo test",
+      stack: "TimeoutError: locator.click",
+    });
+    if (!triage.dryRun) throw new Error("expected dryRun=true");
+    if (typeof triage.summary !== "string" || triage.summary.length === 0)
+      throw new Error("missing summary in triage output");
+    if (
+      !["selector-drift", "network", "assertion", "timeout", "unknown"].includes(
+        triage.category
+      )
+    )
+      throw new Error(`unexpected category: ${triage.category}`);
+    return `→ both stubs well-formed (selector=${fix.selector.slice(0, 30)}…, category=${triage.category})`;
+  } finally {
+    if (priorDryRun === undefined) delete process.env.MTEST_GENERATE_DRY_RUN;
+    else process.env.MTEST_GENERATE_DRY_RUN = priorDryRun;
+  }
+});
+
+await check("github actions workflow file exists and looks valid", async () => {
+  const path = resolve(repoRoot, ".github/workflows/mtest.yml");
+  if (!existsSync(path)) throw new Error("mtest.yml missing");
+  const text = readFileSync(path, "utf8");
+  for (const required of ["name: mtest", "verify:", "pipeline:", "actions/checkout@v4", "MTEST_GENERATE_DRY_RUN"]) {
+    if (!text.includes(required)) throw new Error(`workflow missing "${required}"`);
+  }
+  return `→ ${text.split("\n").length} lines, both jobs declared`;
+});
+
 await check("maestro emitter produces flow yaml grouped by screen", async () => {
   const { emitMaestroFlows } = await import("../packages/adapter-mobile/dist/index.js");
   const config = {
@@ -490,7 +536,7 @@ console.log("");
 if (failed === 0) {
   console.log(
     green(
-      `✓ all ${passed} checks passed — Phase 0+1+2+3+4 wiring is good.`
+      `✓ all ${passed} checks passed — Phase 0+1+2+3+4+5 wiring is good.`
     )
   );
   process.exit(0);
