@@ -372,6 +372,117 @@ await check("report writes coverage matrix.json + dashboard html", async () => {
   }
 });
 
+// ─── Phase 4 ───────────────────────────────────────────────────────────────
+
+await check("api contract runner enforces declared status codes", async () => {
+  const { runApiSuite } = await import("../packages/adapter-api/dist/index.js");
+  const server = createServer((req, res) => {
+    if (req.url === "/users" && req.method === "GET") {
+      res.statusCode = 200;
+      res.end();
+    } else if (req.url === "/users" && req.method === "POST") {
+      res.statusCode = 400;
+      res.end();
+    } else if (req.url === "/health") {
+      res.statusCode = 200;
+      res.end();
+    } else if (req.url === "/missing") {
+      res.statusCode = 404;
+      res.end();
+    } else {
+      res.statusCode = 500;
+      res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const inventory = {
+      project: "p",
+      generatedAt: "x",
+      items: [
+        {
+          id: "a1",
+          layer: "api",
+          kind: "route",
+          method: "GET",
+          url: `${base}/users`,
+          metadata: { statusCodes: ["200", "401"] },
+        },
+        {
+          id: "a2",
+          layer: "api",
+          kind: "route",
+          method: "POST",
+          url: `${base}/users`,
+          metadata: { statusCodes: ["201", "400"] },
+        },
+        {
+          id: "a3",
+          layer: "api",
+          kind: "route",
+          method: "GET",
+          url: `${base}/health`,
+          metadata: { statusCodes: ["200"] },
+        },
+        {
+          id: "a4",
+          layer: "api",
+          kind: "route",
+          method: "GET",
+          url: `${base}/missing`,
+          metadata: { statusCodes: ["200"] },
+        },
+        {
+          id: "a5",
+          layer: "api",
+          kind: "route",
+          method: "GET",
+          url: `${base}/users/{id}`,
+          metadata: { statusCodes: ["200"] },
+        },
+      ],
+    };
+    const result = await runApiSuite(inventory);
+    if (result.passed !== 3) throw new Error(`expected 3 passed, got ${result.passed}`);
+    if (result.failed !== 1) throw new Error(`expected 1 failed, got ${result.failed}`);
+    if (result.skipped !== 1) throw new Error(`expected 1 skipped, got ${result.skipped}`);
+    if (result.failures[0]?.actual !== 404)
+      throw new Error(`expected /missing to fail with 404, got ${result.failures[0]?.actual}`);
+    return `→ 3p / 1f / 1s, contract-violation correctly flagged`;
+  } finally {
+    server.close();
+  }
+});
+
+await check("maestro emitter produces flow yaml grouped by screen", async () => {
+  const { emitMaestroFlows } = await import("../packages/adapter-mobile/dist/index.js");
+  const config = {
+    name: "p",
+    testDir: "tests",
+    auth: { type: "none" },
+    generation: { model: "m", includeCategories: [] },
+    agenticLoop: { enabled: false, mode: "semi-auto", maxIterations: 5, writableGlobs: [] },
+    mobile: { platform: "ios", bundleId: "com.example.demo" },
+  };
+  const items = [
+    { id: "m1", layer: "mobile", kind: "button", metadata: { screen: "login", accessibleName: "Sign In" } },
+    { id: "m2", layer: "mobile", kind: "button", metadata: { screen: "login", testId: "forgot" } },
+    { id: "m3", layer: "mobile", kind: "button", metadata: { screen: "home", accessibleName: "Profile" } },
+  ];
+  const flows = emitMaestroFlows(config, items);
+  if (flows.length !== 2) throw new Error(`expected 2 flows, got ${flows.length}`);
+  const login = flows.find((f) => f.filename === "login.flow.yaml");
+  if (!login) throw new Error("login.flow.yaml not emitted");
+  if (!login.yaml.includes("appId: com.example.demo"))
+    throw new Error("flow yaml missing appId");
+  if (!login.yaml.includes("Sign In") || !login.yaml.includes("forgot"))
+    throw new Error("flow yaml missing tap targets");
+  return `→ 2 flows, ${flows[0].itemIds.length + flows[1].itemIds.length} items mapped`;
+});
+
 const passed = checks.filter((c) => c.ok).length;
 const failed = checks.length - passed;
 
@@ -379,7 +490,7 @@ console.log("");
 if (failed === 0) {
   console.log(
     green(
-      `✓ all ${passed} checks passed — Phase 0 + Phase 1 + Phase 2 + Phase 3 wiring is good.`
+      `✓ all ${passed} checks passed — Phase 0+1+2+3+4 wiring is good.`
     )
   );
   process.exit(0);

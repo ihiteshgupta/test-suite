@@ -10,10 +10,10 @@ Founder: Hitesh. Read `PLAN.md` for the full vision and the 7-phase roadmap.
 
 ## Current status
 
-**Phase 3 — Coverage Matrix: COMPLETE.**
+**Phase 4 — Mobile + API parity: COMPLETE (mobile = scaffolded; API = live).**
 
 What works:
-- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/generator`, `@mtest/coverage`, `@mtest/cli`
+- npm workspaces monorepo: `@mtest/core`, `@mtest/adapter-web`, `@mtest/adapter-api`, `@mtest/adapter-mobile`, `@mtest/generator`, `@mtest/coverage`, `@mtest/cli`
 - `mtest` CLI: `init`, `run`, `discover` (live), `generate` (live), `report` (live)
 - **Coverage matrix** in `@mtest/coverage` — crosses inventory × categories with manifest entries + (optional) Playwright JSON report; per-cell status passing/failing/flaky/stale/uncovered
 - **`mtest report <project>`** writes `projects/<name>/coverage/{matrix.json,index.html}` — self-contained HTML dashboard, no JS framework, color-coded grid + uncovered-items list
@@ -27,9 +27,11 @@ What works:
 - **`ANTHROPIC_API_KEY` env var** required for live runs; CLI gives a clear actionable error if missing
 - Generated specs land at `projects/<name>/<testDir>/generated/` (e.g. `web-login.spec.ts`, `api-users.spec.ts`)
 - Sample project at `projects/sample/` proves the wiring
-- `npm run verify` runs `scripts/verify.mjs` — 7 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2 + 1 Phase-3, hermetic, ~3s)
+- **API contract runner** in `@mtest/adapter-api` — `runApiSuite(inventory)` sends a request per route, asserts response status is in declared `statusCodes` (supports 2xx/3xx wildcards for repo-mode routes); skips templated paths until fixture-value generation lands
+- **Maestro flow emitter** in `@mtest/adapter-mobile` — `emitMaestroFlows(config, items)` groups mobile-layer items by `metadata.screen` and emits one runnable `.flow.yaml` per screen (execution requires the Maestro CLI; mobile inventory generation itself is a later phase)
+- `npm run verify` runs `scripts/verify.mjs` — 9 checks (4 Phase-0 + 1 Phase-1 + 1 Phase-2 + 1 Phase-3 + 2 Phase-4, hermetic, ~3s)
 
-What's next: **Phase 4 — Mobile (Maestro) + API parity**. Add `@mtest/adapter-mobile` (Maestro YAML emitter for screen flows; Maestro CLI required for execution) and grow `@mtest/adapter-api` from a discovery-only adapter into one that also runs contract tests against the discovered API surface. See PLAN.md §4 Phase 4.
+What's next: **Phase 5 — Self-Healing tests + CI**. Catch selector drift in failing tests, prompt Claude for a corrected selector, generate a GitHub Actions workflow that runs the full mtest pipeline on every PR with one-line failure-triage summaries. See PLAN.md §4 Phase 5.
 
 ## Conventions
 
@@ -61,6 +63,8 @@ What's next: **Phase 4 — Mobile (Maestro) + API parity**. Add `@mtest/adapter-
 | `packages/adapter-web/src/crawler.ts` | Phase 1 web crawler (BFS + interactive-element collection) |
 | `packages/adapter-api/src/openapi.ts` | OpenAPI / Swagger spec → inventory items |
 | `packages/adapter-api/src/repo-routes.ts` | Express source-tree → inventory items |
+| `packages/adapter-api/src/runner.ts` | Phase 4 — `runApiSuite()` contract testing |
+| `packages/adapter-mobile/src/maestro.ts` | Phase 4 — Maestro flow YAML emitter |
 | `packages/generator/src/prompt.ts` | Phase 2 system+user prompt builder. **Bump `PROMPT_VERSION` here** to force regenerate. |
 | `packages/generator/src/claude.ts` | Anthropic SDK wrapper — only place that imports `@anthropic-ai/sdk` |
 | `packages/generator/src/orchestrator.ts` | Phase 2 orchestrator — group → hash → cache-skip-or-call-Claude |
@@ -106,8 +110,8 @@ MTEST_GENERATE_DRY_RUN=1                    # bypass the API; emit test.skip() s
 | 1 | Auto-Discovery (web crawler + OpenAPI parse + repo-mode) | ✅ Done |
 | 2 | AI Test Generation via Claude API | ✅ Done |
 | 3 | Coverage Matrix dashboard | ✅ Done |
-| 4 | Mobile (Maestro) + API parity | Next |
-| 5 | Self-healing tests + CI | |
+| 4 | Mobile (Maestro) + API parity | ✅ Done (mobile = YAML emitter; execution stub) |
+| 5 | Self-healing tests + CI | Next |
 | 6 | **Agentic Feedback Loop with Claude Code** — failures auto-fix product code | |
 | 7 | First real project drop-in (Dronacharya) | |
 
