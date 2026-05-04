@@ -58,6 +58,9 @@ export const ProjectConfigSchema = z.object({
   // Generation knobs (used in Phase 2)
   generation: z
     .object({
+      // Anthropic model used to draft tests. Sonnet 4.6 is the test-quality
+      // / cost sweet spot; bump to Opus only if you've measured the lift.
+      model: z.string().default("claude-sonnet-4-6"),
       includeCategories: z
         .array(
           z.enum([
@@ -72,7 +75,10 @@ export const ProjectConfigSchema = z.object({
         )
         .default(["happy-path", "validation", "auth", "network"]),
     })
-    .default({ includeCategories: ["happy-path", "validation", "auth", "network"] }),
+    .default({
+      model: "claude-sonnet-4-6",
+      includeCategories: ["happy-path", "validation", "auth", "network"],
+    }),
   // Agentic loop knobs (used in Phase 6)
   agenticLoop: z
     .object({

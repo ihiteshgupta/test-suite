@@ -36,6 +36,9 @@ npm-debug.log*
 inventory.json
 generated-tests/
 
+# Generator manifest + scratch (per-project, points at hashed cache entries)
+.mtest/
+
 # Verify-script scratch project (cleaned up after each run; gitignored as
 # belt-and-suspenders in case the script is killed mid-run)
 projects/_verify/
